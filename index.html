@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0a0e1a">
+<title>voxora— Real-time Multilingual Speech Studio</title>
+<meta name="description" content="A real-time multilingual speech-to-text studio with real microphone speech recognition and persistent SQLite transcript history.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+<style>
+:root{
+  --bg:#0a0e1a;
+  --bg-2:#0e1424;
+  --panel:rgba(20,27,46,.72);
+  --panel-solid:#131a2e;
+  --card:#161e34;
+  --line:rgba(148,163,214,.14);
+  --line-strong:rgba(148,163,214,.28);
+  --ink:#eef2ff;
+  --muted:#8b95b5;
+  --muted-2:#5d6684;
+  --violet:#8b5cf6;
+  --violet-2:#a78bfa;
+  --cyan:#22d3ee;
+  --amber:#fbbf24;
+  --rose:#fb7185;
+  --green:#34d399;
+  --danger:#f43f5e;
+  --grad:linear-gradient(135deg,#8b5cf6 0%,#6366f1 50%,#22d3ee 100%);
+  --radius:20px;
+  --shadow:0 20px 60px rgba(2,6,20,.5);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  min-width:320px;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Inter","Noto Sans Devanagari",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(700px 500px at 85% -5%,rgba(139,92,246,.18),transparent 60%),
+    radial-gradient(600px 500px at -10% 40%,rgba(34,211,238,.09),transparent 60%),
+    radial-gradient(500px 400px at 60% 110%,rgba(99,102,241,.12),transparent 60%);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(148,163,214,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,214,.05) 1px,transparent 1px);
+  background-size:56px 56px;
+  mask-image:radial-gradient(ellipse at 50% 0%,black 30%,transparent 75%);
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+button:disabled{cursor:not-allowed;opacity:.4}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--violet);color:#fff}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:6px}
+[hidden]{display:none!important}
+.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.mono{font-family:"JetBrains Mono",monospace}
+.display{font-family:"Space Grotesk",sans-serif}
+
+/* ===== HEADER ===== */
+.site-header{
+  position:sticky;top:0;z-index:50;
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  background:rgba(10,14,26,.78);
+  border-bottom:1px solid var(--line);
+}
+.header-inner{
+  max-width:1280px;margin:0 auto;padding:16px 28px;
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-mark{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+  background:var(--grad);color:#fff;
+  box-shadow:0 6px 22px rgba(139,92,246,.4);
+}
+.logo-mark svg{width:22px;height:22px}
+.logo-name{font-family:"Space Grotesk",sans-serif;font-size:22px;font-weight:700;letter-spacing:-.5px}
+.logo-name span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.header-nav{display:flex;align-items:center;gap:6px}
+.nav-link{
+  padding:9px 16px;border-radius:11px;font-size:13px;font-weight:600;color:var(--muted);
+  transition:.2s;display:flex;align-items:center;gap:8px;
+}
+.nav-link:hover{color:var(--ink);background:rgba(139,92,246,.1)}
+.nav-link.active{color:#fff;background:rgba(139,92,246,.16);box-shadow:inset 0 0 0 1px rgba(139,92,246,.3)}
+.nav-link .icon{width:15px;height:15px}
+.header-status{
+  display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;
+  border:1px solid var(--line);background:rgba(22,30,52,.6);font-size:11px;color:var(--muted);
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted-2)}
+.dot.ready{background:var(--green);box-shadow:0 0 8px rgba(52,211,153,.7)}
+.dot.error{background:var(--danger);box-shadow:0 0 8px rgba(244,63,94,.7)}
+
+/* ===== LAYOUT ===== */
+.wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 28px 80px}
+
+/* ===== HERO ===== */
+.hero{padding:64px 0 40px;text-align:center;animation:rise .7s both}
+.hero-badge{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 16px;border-radius:99px;
+  border:1px solid rgba(139,92,246,.35);background:rgba(139,92,246,.1);
+  font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--violet-2);
+  margin-bottom:24px;
+}
+.hero-badge .icon{width:14px;height:14px}
+h1{
+  font-family:"Space Grotesk",sans-serif;
+  font-size:clamp(38px,5.4vw,68px);font-weight:700;line-height:1.06;letter-spacing:-.03em;
+  max-width:820px;margin:0 auto;
+}
+h1 .gradient{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-sub{
+  max-width:620px;margin:20px auto 0;color:var(--muted);font-size:15px;line-height:1.75;
+}
+.hero-actions{display:flex;justify-content:center;gap:12px;margin-top:32px;flex-wrap:wrap}
+
+/* ===== BUTTONS ===== */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  padding:13px 24px;border-radius:14px;font-size:13px;font-weight:700;
+  transition:transform .2s,box-shadow .2s,background .2s,border-color .2s;white-space:nowrap;
+}
+.btn:hover:not(:disabled){transform:translateY(-2px)}
+.btn:active:not(:disabled){transform:translateY(0)}
+.btn .icon{width:16px;height:16px}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:0 8px 28px rgba(139,92,246,.35)}
+.btn-primary:hover:not(:disabled){box-shadow:0 12px 36px rgba(139,92,246,.5)}
+.btn-ghost{border:1px solid var(--line-strong);color:var(--ink);background:rgba(22,30,52,.5)}
+.btn-ghost:hover:not(:disabled){border-color:var(--violet);background:rgba(139,92,246,.1)}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-sm{padding:9px 16px;font-size:12px;border-radius:11px}
+
+/* ===== STUDIO ===== */
+.studio{
+  display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,.9fr);gap:22px;
+  animation:rise .7s .1s both;
+}
+.panel{
+  border-radius:26px;border:1px solid var(--line);
+  background:var(--panel);backdrop-filter:blur(16px);
+  box-shadow:var(--shadow);overflow:hidden;position:relative;
+}
+.capture{
+  padding:30px 32px;display:flex;flex-direction:column;min-height:540px;
+  background:
+    radial-gradient(500px 300px at 90% 0%,rgba(139,92,246,.12),transparent 70%),
+    radial-gradient(400px 300px at 0% 100%,rgba(34,211,238,.07),transparent 70%),
+    rgba(16,22,40,.85);
+}
+.capture-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.live-chip{
+  display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:99px;
+  border:1px solid var(--line-strong);font-size:10px;font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);
+}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--muted-2);transition:.25s}
+.recording .live-dot{background:var(--rose);box-shadow:0 0 10px rgba(251,113,133,.8);animation:pulse 1.4s infinite}
+.recording .live-chip{border-color:rgba(251,113,133,.4);color:var(--rose)}
+.engine-chip{
+  display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:99px;
+  background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.25);
+  font-size:10px;color:var(--cyan);max-width:260px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.engine-chip .icon{width:13px;height:13px}
+.transcript-zone{flex:1;display:flex;flex-direction:column;padding:28px 0 8px}
+#liveTranscript{
+  width:100%;flex:1;min-height:150px;max-height:230px;resize:none;
+  border:none;outline:none;background:transparent;color:#f1f4ff;
+  font-family:"Space Grotesk","Noto Sans Devanagari",sans-serif;
+  font-size:clamp(20px,2.1vw,26px);font-weight:500;line-height:1.6;letter-spacing:-.01em;
+  caret-color:var(--cyan);
+}
+#liveTranscript::placeholder{color:#4a5474}
+#liveTranscript::-webkit-scrollbar{width:5px}
+#liveTranscript::-webkit-scrollbar-thumb{background:#2c3757;border-radius:9px}
+.interim{
+  min-height:30px;margin-top:10px;padding:8px 14px;border-radius:12px;
+  background:rgba(34,211,238,.06);border-left:3px solid var(--cyan);
+  color:#9fb4d8;font-size:14px;font-style:italic;line-height:1.55;
+}
+.interim.active::after{content:"";display:inline-block;width:2px;height:1em;margin-left:5px;vertical-align:-.1em;background:var(--cyan);animation:blink 1s steps(1) infinite}
+.wave-box{
+  position:relative;height:88px;margin:14px 0 18px;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+}
+#waveCanvas{width:100%;height:100%;display:block}
+.wave-labels{
+  position:absolute;inset:6px 0 auto;display:flex;justify-content:space-between;
+  pointer-events:none;font-size:8px;font-weight:700;letter-spacing:.16em;color:#3e4a6e;
+  font-family:"JetBrains Mono",monospace;
+}
+.controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px}
+.controls-side{display:flex;gap:8px}
+.controls-side.right{justify-content:flex-end}
+.ctrl-btn{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:12px;
+  border:1px solid var(--line-strong);background:rgba(22,30,52,.55);
+  font-size:11px;font-weight:700;color:var(--muted);transition:.2s;
+}
+.ctrl-btn:hover:not(:disabled){color:#fff;border-color:var(--violet);background:rgba(139,92,246,.12)}
+.ctrl-btn .icon{width:14px;height:14px}
+.mic-wrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+.mic-orb{
+  position:relative;width:80px;height:80px;border-radius:50%;
+  background:var(--grad);color:#fff;display:grid;place-items:center;
+  box-shadow:0 10px 36px rgba(139,92,246,.45);
+  transition:transform .25s,box-shadow .25s;
+}
+.mic-orb:hover:not(:disabled){transform:scale(1.06);box-shadow:0 14px 44px rgba(139,92,246,.6)}
+.mic-orb .icon{width:28px;height:28px}
+.mic-orb::before,.mic-orb::after{
+  content:"";position:absolute;inset:-9px;border:2px solid rgba(139,92,246,.4);
+  border-radius:50%;opacity:0;pointer-events:none;
+}
+.recording .mic-orb{background:linear-gradient(135deg,#fb7185,#f43f5e);box-shadow:0 10px 36px rgba(244,63,94,.45)}
+.recording .mic-orb::before{opacity:1;animation:ring 2s infinite}
+.recording .mic-orb::after{opacity:1;animation:ring 2s .7s infinite}
+.mic-caption{font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--muted-2);font-family:"JetBrains Mono",monospace}
+.session-meta{
+  display:flex;justify-content:center;gap:20px;margin-top:16px;
+  font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--muted-2);
+  font-family:"JetBrains Mono",monospace;
+}
+.session-meta b{color:var(--cyan);font-weight:500}
+
+/* ===== SESSION PANEL ===== */
+.session-panel{padding:28px 26px;display:flex;flex-direction:column}
+.panel-title{font-family:"Space Grotesk",sans-serif;font-size:17px;font-weight:700;letter-spacing:-.02em}
+.panel-sub{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+.field{display:flex;flex-direction:column;gap:8px;margin-top:20px}
+.field label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.input,.select,.textarea{
+  width:100%;border:1px solid var(--line-strong);border-radius:13px;
+  background:rgba(10,14,26,.6);color:var(--ink);outline:none;font-size:13px;
+  transition:border-color .2s,box-shadow .2s;
+}
+.input,.select{height:45px;padding:0 14px}
+.select{
+  appearance:none;cursor:pointer;padding-right:36px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b95b5' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 13px center;
+}
+.select option{background:var(--panel-solid)}
+.input:focus,.select:focus,.textarea:focus{border-color:var(--violet);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+.input::placeholder,.textarea::placeholder{color:var(--muted-2)}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}
+.toggle-copy strong{display:block;font-size:12px;font-weight:700}
+.toggle-copy span{display:block;margin-top:3px;font-size:10px;color:var(--muted)}
+.switch{position:relative;width:42px;height:24px;flex:0 0 auto}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.track{position:absolute;inset:0;border-radius:99px;background:#242e4d;transition:.2s;cursor:pointer}
+.track::after{content:"";position:absolute;width:18px;height:18px;top:3px;left:3px;border-radius:50%;background:#8b95b5;transition:.2s}
+.switch input:checked+.track{background:var(--grad)}
+.switch input:checked+.track::after{transform:translateX(18px);background:#fff}
+.divider{height:1px;background:var(--line);margin:24px 0 0}
+.mix-head{display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px}
+.mix-head span:first-child{font-size:11px;font-weight:700}
+#mixLabel{font-size:10px;color:var(--muted)}
+.mix-bar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:#1c2542}
+#hindiBar{background:linear-gradient(90deg,#fb7185,#f43f5e);width:0;transition:width .4s}
+#englishBar{background:linear-gradient(90deg,#22d3ee,#6366f1);width:0;transition:width .4s}
+.mix-legend{display:flex;gap:16px;margin-top:10px;font-size:10px;color:var(--muted)}
+.mix-legend span{display:flex;align-items:center;gap:6px}
+.mix-legend i{width:7px;height:7px;border-radius:50%}
+.mix-legend .h{background:var(--rose)}
+.mix-legend .e{background:var(--cyan)}
+.mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+.mini-stat{padding:14px;border-radius:15px;background:rgba(10,14,26,.5);border:1px solid var(--line)}
+.mini-stat strong{display:block;font-family:"Space Grotesk",sans-serif;font-size:20px;font-weight:700;letter-spacing:-.03em}
+.mini-stat span{display:block;margin-top:4px;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.session-panel .btn{margin-top:auto}
+.privacy{display:flex;gap:8px;margin-top:16px;font-size:10px;color:var(--muted);line-height:1.55}
+.privacy .icon{width:13px;height:13px;color:var(--green);margin-top:1px}
+.gap-push{margin-top:24px}
+
+/* ===== STATS ===== */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:36px 0;animation:rise .7s .18s both}
+.stat{
+  padding:22px;border-radius:20px;border:1px solid var(--line);
+  background:var(--panel);backdrop-filter:blur(14px);
+  display:flex;align-items:center;gap:16px;transition:transform .25s,border-color .25s;
+}
+.stat:hover{transform:translateY(-4px);border-color:var(--line-strong)}
+.stat-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center}
+.stat-icon.v{background:rgba(139,92,246,.15);color:var(--violet-2)}
+.stat-icon.c{background:rgba(34,211,238,.13);color:var(--cyan)}
+.stat-icon.a{background:rgba(251,191,36,.13);color:var(--amber)}
+.stat-icon.r{background:rgba(251,113,133,.13);color:var(--rose)}
+.stat-val{font-family:"Space Grotesk",sans-serif;font-size:26px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.stat-label{margin-top:6px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+
+/* ===== LIBRARY ===== */
+.library{animation:rise .7s .24s both;scroll-margin-top:90px}
+.lib-head{padding:28px 30px 20px;display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.lib-title{font-family:"Space Grotesk",sans-serif;font-size:22px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:12px}
+.count-chip{padding:4px 11px;border-radius:99px;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.3);color:var(--violet-2);font-size:10px;font-weight:700}
+.lib-head p{margin-top:6px;font-size:12px;color:var(--muted)}
+.lib-actions{display:flex;gap:10px;flex-wrap:wrap}
+.filters{display:grid;grid-template-columns:minmax(200px,1fr) 170px 160px auto;gap:10px;padding:0 30px 22px}
+.search-box{position:relative}
+.search-box .icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--muted-2)}
+.search-box .input{padding-left:40px}
+.fav-filter{
+  height:45px;padding:0 16px;border-radius:13px;border:1px solid var(--line-strong);
+  background:rgba(10,14,26,.6);color:var(--muted);
+  display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;transition:.2s;
+}
+.fav-filter:hover{border-color:var(--amber)}
+.fav-filter.active{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.45);color:var(--amber)}
+.fav-filter.active .icon{fill:currentColor}
+.fav-filter .icon{width:15px;height:15px}
+.list{min-height:120px}
+.row{
+  display:grid;grid-template-columns:minmax(240px,1fr) 150px 150px 90px auto;
+  gap:16px;align-items:center;padding:18px 30px;
+  border-top:1px solid var(--line);transition:background .2s;
+}
+.row:hover{background:rgba(139,92,246,.05)}
+.row-title{display:flex;align-items:center;gap:8px}
+.row-title button{font-size:13px;font-weight:700;color:var(--ink);text-align:left;padding:0;max-width:100%}
+.row-title button span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-title button:hover span{text-decoration:underline;text-underline-offset:3px;color:var(--violet-2)}
+.tag-sample{padding:2px 7px;border-radius:6px;background:rgba(34,211,238,.1);color:var(--cyan);font-size:8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;flex:0 0 auto}
+.row-snippet{margin-top:6px;color:var(--muted);font-size:11px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lang-tag{
+  display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:9px;
+  font-size:10px;font-weight:700;background:rgba(139,92,246,.12);color:var(--violet-2);
+  border:1px solid rgba(139,92,246,.22);white-space:nowrap;
+}
+.lang-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.lang-tag.hi{background:rgba(251,113,133,.1);color:var(--rose);border-color:rgba(251,113,133,.25)}
+.lang-tag.en{background:rgba(34,211,238,.09);color:var(--cyan);border-color:rgba(34,211,238,.22)}
+.cell-date,.cell-dur{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row-actions{display:flex;gap:4px;justify-content:flex-end}
+.icon-btn{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  color:var(--muted);transition:.2s;
+}
+.icon-btn:hover{background:rgba(139,92,246,.14);color:#fff;transform:translateY(-2px)}
+.icon-btn .icon{width:15px;height:15px}
+.icon-btn.fav{color:var(--amber)}
+.icon-btn.fav .icon{fill:currentColor}
+.icon-btn.del:hover{background:rgba(244,63,94,.15);color:var(--danger)}
+.empty{padding:56px 30px;text-align:center}
+.empty-icon{width:56px;height:56px;margin:0 auto 16px;border-radius:18px;display:grid;place-items:center;background:rgba(139,92,246,.12);color:var(--violet-2)}
+.empty h3{font-family:"Space Grotesk",sans-serif;font-size:16px}
+.empty p{margin:8px auto 18px;max-width:360px;color:var(--muted);font-size:12px;line-height:1.6}
+.lib-foot{
+  display:flex;justify-content:space-between;align-items:center;gap:14px;
+  padding:15px 30px;border-top:1px solid var(--line);background:rgba(10,14,26,.4);
+}
+#resultCount{font-size:11px;color:var(--muted)}
+.text-btn{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--cyan);padding:5px}
+.text-btn:hover{text-decoration:underline;text-underline-offset:3px}
+.text-btn .icon{width:13px;height:13px}
+
+/* ===== FOOTER ===== */
+.page-foot{
+  display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  padding:30px 4px 0;border-top:1px solid var(--line);margin-top:44px;
+  font-size:11px;color:var(--muted-2);line-height:1.6;
+}
+
+/* ===== MODALS ===== */
+.modal{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:rgba(4,7,16,.7);backdrop-filter:blur(10px);animation:fade .2s both}
+.modal-card{
+  width:min(100%,600px);max-height:calc(100dvh - 40px);overflow-y:auto;
+  border-radius:24px;background:var(--panel-solid);border:1px solid var(--line-strong);
+  box-shadow:var(--shadow);animation:modalIn .28s both;
+}
+.modal-card.small{width:min(100%,430px)}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:26px 28px 16px}
+.modal-head h2{font-family:"Space Grotesk",sans-serif;font-size:21px;letter-spacing:-.02em}
+.modal-head p{margin-top:6px;color:var(--muted);font-size:11px;line-height:1.6}
+.modal-body{padding:0 28px 26px}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:18px 28px;border-top:1px solid var(--line);background:rgba(10,14,26,.4)}
+.textarea{min-height:180px;resize:vertical;padding:14px;line-height:1.7}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hint{text-align:right;margin:-10px 0 14px;font-size:10px;color:var(--muted-2)}
+.section-title{margin:24px 0 12px;padding-top:20px;border-top:1px solid var(--line);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.provider-opts{display:grid;gap:10px;margin-bottom:18px}
+.provider-opt{
+  display:flex;gap:12px;padding:15px;border-radius:14px;border:1px solid var(--line-strong);
+  cursor:pointer;transition:.2s;background:rgba(10,14,26,.4);
+}
+.provider-opt:has(input:checked){border-color:var(--violet);background:rgba(139,92,246,.09)}
+.provider-opt input{margin-top:3px;accent-color:var(--violet)}
+.provider-opt strong{display:block;font-size:13px}
+.provider-opt span{display:block;margin-top:4px;font-size:10px;color:var(--muted);line-height:1.55}
+.data-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:10px 0}
+.data-row strong{display:block;font-size:12px}
+.data-row span{display:block;margin-top:3px;color:var(--muted);font-size:10px;line-height:1.5}
+.confirm-sym{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:rgba(244,63,94,.13);color:var(--danger);margin-bottom:16px}
+
+/* ===== TOASTS ===== */
+.toast-stack{position:fixed;z-index:200;top:20px;right:20px;display:grid;gap:10px;width:min(360px,calc(100vw - 32px));pointer-events:none}
+.toast{
+  display:flex;align-items:flex-start;gap:11px;padding:15px 16px;border-radius:15px;
+  background:rgba(19,26,46,.96);border:1px solid var(--line-strong);
+  box-shadow:0 16px 44px rgba(2,6,20,.6);backdrop-filter:blur(14px);
+  font-size:12px;line-height:1.55;animation:toastIn .3s both;pointer-events:auto;
+}
+.toast .icon{width:17px;height:17px;color:var(--cyan);margin-top:1px}
+.toast.error .icon{color:var(--rose)}
+.toast.leaving{animation:toastOut .25s both}
+
+/* ===== KEYFRAMES ===== */
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes modalIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateX(24px)}}
+@keyframes pulse{50%{opacity:.4}}
+@keyframes blink{50%{opacity:0}}
+@keyframes ring{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width:1100px){
+  .studio{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
+  .row{grid-template-columns:minmax(200px,1fr) 140px 85px auto}
+  .row :nth-child(3){display:none}
+  .filters{grid-template-columns:1fr 1fr}
+  .search-box{grid-column:1/-1}
+}
+@media (max-width:760px){
+  .header-inner{padding:14px 18px}
+  .header-nav{display:none}
+  .header-status span.txt{display:none}
+  .wrap{padding:0 16px 60px}
+  .hero{padding:44px 0 30px}
+  .capture{padding:22px 20px;min-height:500px}
+  .session-panel{padding:22px 20px}
+  .lib-head,.lib-foot,.row{padding-left:20px;padding-right:20px}
+  .filters{padding:0 20px 18px;grid-template-columns:1fr}
+  .search-box{grid-column:auto}
+  .fav-filter{justify-content:center}
+  .row{grid-template-columns:1fr auto;gap:10px}
+  .row :nth-child(2){grid-column:1}
+  .row :nth-child(4){grid-column:1;grid-row:3}
+  .row-actions{grid-column:1/-1;justify-content:flex-start;border-top:1px solid var(--line);padding-top:10px}
+  .row-snippet{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .stats{gap:10px}
+  .stat{padding:16px 14px;gap:11px}
+  .stat-icon{width:38px;height:38px}
+  .stat-val{font-size:20px}
+  .two-col{grid-template-columns:1fr;gap:0}
+  .ctrl-btn span{display:none}
+  .ctrl-btn{width:40px;height:40px;padding:0;justify-content:center}
+  .modal-head,.modal-body{padding-left:20px;padding-right:20px}
+  .modal-foot{padding-left:20px;padding-right:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<!-- Icons -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 14v-4M8 17V7M12 20V4M16 16V8M20 14v-4"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
+<symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6Z"/><path d="M14 2v5h5M9 13h6M9 17h5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-words" viewBox="0 0 24 24"><path d="M4 5h16M4 10h11M4 15h16M4 20h8"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 9H2v6h3l5 4V5ZM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20ZM12 9v5M12 18h.01"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h12l3 3v15H4V3Z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2 14 9l7 2-7 2-2 7-2-7-7-2 7-2Z"/></symbol>
+</svg>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="logo" href="#studio" aria-label="Vaak home">
+      <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 13v-2M7 17V7M12 21V3M17 16V8M21 13v-2"/></svg></span>
+      <span class="logo-name">voxora.<span>.</span>studio</span>
+    </a>
+    <nav class="header-nav" aria-label="Primary">
+      <a class="nav-link active" data-nav="studio" href="#studio"><svg class="icon"><use href="#i-wave"/></svg>Studio</a>
+      <a class="nav-link" data-nav="library" href="#library"><svg class="icon"><use href="#i-history"/></svg>Library</a>
+      <a class="nav-link" data-nav="favorites" href="#library"><svg class="icon"><use href="#i-star"/></svg>Favorites</a>
+      <button class="nav-link" id="settingsButton"><svg class="icon"><use href="#i-settings"/></svg>Settings</button>
+    </nav>
+    <div class="header-status">
+      <span class="dot" id="storageDot"></span>
+      <span class="txt" id="storageStatus">Initializing…</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- HERO -->
+  <section class="hero" id="studio">
+    <div class="hero-badge"><svg class="icon"><use href="#i-spark"/></svg>Multilingual speech intelligence</div>
+    <h1>Your Voice..<br><span class="gradient">Every word, captured live.</span></h1>
+    <p class="hero-sub">Real-time speech recognition for natural, mixed-language conversations. Hit the orb and speak in Hindi, English, or Hinglish — watch your words transcribe live and persist to a local SQLite database.</p>
+    <div class="hero-actions">
+      <button class="btn btn-primary" id="heroMicBtn"><svg class="icon"><use href="#i-mic"/></svg>Start speaking</button>
+      <button class="btn btn-ghost" id="newSessionTop"><svg class="icon"><use href="#i-plus"/></svg>New session</button>
+    </div>
+  </section>
+
+  <!-- STUDIO GRID -->
+  <div class="studio">
+
+    <!-- Capture panel -->
+    <article class="panel capture" id="captureCard">
+      <div class="capture-head">
+        <div class="live-chip"><span class="live-dot"></span><span id="liveStatus">Ready to transcribe</span></div>
+        <div class="engine-chip"><svg class="icon"><use href="#i-wave"/></svg><span id="engineLabel">Web Speech API</span></div>
+      </div>
+      <div class="transcript-zone">
+        <textarea id="liveTranscript" spellcheck="true" aria-label="Live transcript" placeholder="Your live words appear here as you speak. Press the orb below to begin…"></textarea>
+        <div class="interim" id="interimText" aria-live="polite"></div>
+      </div>
+      <div class="wave-box">
+        <canvas id="waveCanvas" aria-label="Microphone waveform"></canvas>
+        <div class="wave-labels"><span>IN · MIC · CH 01</span><span id="waveState">IDLE</span></div>
+      </div>
+      <div class="controls">
+        <div class="controls-side">
+          <button class="ctrl-btn" id="clearSessionButton" disabled title="Clear studio"><svg class="icon"><use href="#i-trash"/></svg><span>Clear</span></button>
+        </div>
+        <div class="mic-wrap">
+          <button class="mic-orb" id="micButton" disabled aria-label="Start recording" title="Start microphone (Ctrl + Shift + M)">
+            <svg class="icon"><use id="micIconUse" href="#i-mic"/></svg>
+          </button>
+          <span class="mic-caption" id="micHint">TAP TO SPEAK</span>
+        </div>
+        <div class="controls-side right">
+          <button class="ctrl-btn" id="saveSessionButton" disabled><svg class="icon"><use href="#i-save"/></svg><span id="saveSessionLabel">Save</span></button>
+        </div>
+      </div>
+      <div class="session-meta">
+        <span>⏱ <b id="captureTimer">00:00</b></span>
+        <span>📝 <b id="captureWords">0</b> words</span>
+        <span>◈ conf <b id="captureConfidence">—</b></span>
+      </div>
+    </article>
+
+    <!-- Session panel -->
+    <aside class="panel session-panel">
+      <h2 class="panel-title">Session setup</h2>
+      <p class="panel-sub">Configure the language profile and storage behaviour for this capture session.</p>
+      <div class="field">
+        <label for="sessionTitle">Session name</label>
+        <input class="input" id="sessionTitle" maxlength="90" placeholder="Auto-generated from speech">
+      </div>
+      <div class="field">
+        <label for="sessionLanguage">Spoken language</label>
+        <select class="select" id="sessionLanguage">
+          <option value="mixed">Hindi + English · Hinglish</option>
+          <option value="hi-IN">हिन्दी · Hindi</option>
+          <option value="en-IN">English · India</option>
+          <option value="en-US">English · United States</option>
+        </select>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy"><strong>Auto-save session</strong><span>Persist text when recording stops</span></div>
+        <label class="switch"><input type="checkbox" id="sessionAutoSave" checked aria-label="Auto-save session"><span class="track"></span></label>
+      </div>
+      <div class="divider"></div>
+      <div class="mix-head"><span>Language mix</span><span id="mixLabel">Waiting for speech</span></div>
+      <div class="mix-bar"><div id="hindiBar"></div><div id="englishBar"></div></div>
+      <div class="mix-legend"><span><i class="h"></i>Hindi</span><span><i class="e"></i>English</span></div>
+      <div class="mini-stats">
+        <div class="mini-stat"><strong id="sessionWordMetric">0</strong><span>Words captured</span></div>
+        <div class="mini-stat"><strong id="sessionTimeMetric">0:00</strong><span>Speaking time</span></div>
+      </div>
+      <button class="btn btn-ghost gap-push" id="speakLiveButton" disabled><svg class="icon"><use href="#i-volume"/></svg><span id="speakLiveLabel">Read transcript</span></button>
+      <div class="privacy"><svg class="icon"><use href="#i-lock"/></svg><span>Audio never leaves your device. Transcripts are stored in a local SQLite database inside your browser.</span></div>
+    </aside>
+  </div>
+
+  <!-- STATS -->
+  <section class="stats" aria-label="Statistics">
+    <article class="stat"><div class="stat-icon v"><svg class="icon"><use href="#i-file"/></svg></div><div><div class="stat-val" id="statTranscripts">0</div><div class="stat-label">Saved transcripts</div></div></article>
+    <article class="stat"><div class="stat-icon c"><svg class="icon"><use href="#i-words"/></svg></div><div><div class="stat-val" id="statWords">0</div><div class="stat-label">Words captured</div></div></article>
+    <article class="stat"><div class="stat-icon a"><svg class="icon"><use href="#i-clock"/></svg></div><div><div class="stat-val" id="statTime">0m</div><div class="stat-label">Total speaking time</div></div></article>
+    <article class="stat"><div class="stat-icon r"><svg class="icon"><use href="#i-star"/></svg></div><div><div class="stat-val" id="statFavorites">0</div><div class="stat-label">Favorites</div></div></article>
+  </section>
+
+  <!-- LIBRARY -->
+  <section class="panel library" id="library">
+    <div class="lib-head">
+      <div>
+        <h2 class="lib-title">Transcription library <span class="count-chip" id="libraryCount">0 total</span></h2>
+        <p>Search, edit, replay, export or remove any saved conversation.</p>
+      </div>
+      <div class="lib-actions">
+        <button class="btn btn-ghost btn-sm" id="exportButton"><svg class="icon"><use href="#i-download"/></svg><span class="opt">Export CSV</span></button>
+        <button class="btn btn-primary btn-sm" id="newManualButton"><svg class="icon"><use href="#i-plus"/></svg><span class="opt">New transcript</span></button>
+      </div>
+    </div>
+    <div class="filters">
+      <div class="search-box">
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input class="input" id="historySearch" type="search" placeholder="Search titles and text…" aria-label="Search transcripts">
+      </div>
+      <select class="select" id="languageFilter" aria-label="Filter by language">
+        <option value="all">All languages</option>
+        <option value="mixed">Hindi + English</option>
+        <option value="hi-IN">Hindi</option>
+        <option value="en-IN">English · India</option>
+        <option value="en-US">English · US</option>
+      </select>
+      <select class="select" id="sortFilter" aria-label="Sort transcripts">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="longest">Most words</option>
+        <option value="title">Title A–Z</option>
+      </select>
+      <button class="fav-filter" id="favoriteFilter" aria-pressed="false"><svg class="icon"><use href="#i-star"/></svg>Favorites</button>
+    </div>
+    <div class="list" id="historyList"></div>
+    <div class="lib-foot">
+      <span id="resultCount">Loading…</span>
+      <button class="text-btn" id="exportCsvButton"><svg class="icon"><use href="#i-download"/></svg>Download CSV</button>
+    </div>
+  </section>
+
+  <footer class="page-foot">
+    <span>Vaak Studio · Real-time speech recognition &amp; multilingual transcription</span>
+    <span>SQLite persistence · Web Speech API · Web Audio spectrum · Local TTS</span>
+  </footer>
+</div>
+
+<!-- Editor modal -->
+<div class="modal" id="editorModal" hidden role="dialog" aria-modal="true" aria-labelledby="editorHeading">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div><h2 id="editorHeading">New transcript</h2><p id="editorSubtitle">Write or paste a transcript into your local library.</p></div>
+      <button class="icon-btn" data-close="editorModal" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <form id="editorForm">
+      <div class="modal-body">
+        <input type="hidden" id="editorId">
+        <div class="field"><label for="editorTitle">Title</label><input class="input" id="editorTitle" maxlength="90" placeholder="Untitled transcript"></div>
+        <div class="field"><label for="editorContent">Transcript</label><textarea class="textarea" id="editorContent" placeholder="Type or paste transcript text…" required></textarea></div>
+        <div class="hint" id="editorWordHint">0 words</div>
+        <div class="two-col">
+          <div class="field"><label for="editorLanguage">Language</label>
+            <select class="select" id="editorLanguage">
+              <option value="mixed">Hindi + English · Hinglish</option>
+              <option value="hi-IN">हिन्दी · Hindi</option>
+              <option value="en-IN">English · India</option>
+              <option value="en-US">English · United States</option>
+            </select>
+          </div>
+          <div class="field"><label for="editorDuration">Duration (seconds)</label><input class="input" id="editorDuration" type="number" min="0" max="359999" value="0"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="editorModal">Cancel</button>
+        <button type="submit" class="btn btn-primary"><svg class="icon"><use href="#i-save"/></svg>Save transcript</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal" id="settingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div><h2 id="settingsHeading">Studio settings</h2><p>Choose your speech engine and manage local data.</p></div>
+      <button class="icon-btn" data-close="settingsModal" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <form id="settingsForm">
+      <div class="modal-body">
+        <div class="field-label" style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Speech-to-text provider</div>
+        <div class="provider-opts">
+          <label class="provider-opt"><input type="radio" name="provider" value="browser" checked><div><strong>Browser Web Speech API</strong><span>Real microphone recognition with live interim results. Native in Chrome, Edge, Safari &amp; Opera.</span></div></label>
+          <label class="provider-opt"><input type="radio" name="provider" value="simulation"><div><strong>Simulated demo</strong><span>Simulate live speech input for testing without a microphone.</span></div></label>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-copy"><strong>Auto-save completed sessions</strong><span>Persist final text as soon as capture stops</span></div>
+          <label class="switch"><input type="checkbox" id="settingsAutoSave" checked><span class="track"></span></label>
+        </div>
+        <div class="section-title">Local database</div>
+        <div class="data-row">
+          <div><strong>SQLite relational storage</strong><span>Real transcripts table with SQL-based CRUD operations.</span></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="exportSqliteButton"><svg class="icon"><use href="#i-database"/></svg>Export .sqlite</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="settingsModal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal" id="confirmModal" hidden role="dialog" aria-modal="true" aria-labelledby="confirmHeading">
+  <div class="modal-card small">
+    <div class="modal-body" style="padding-top:28px">
+      <div class="confirm-sym"><svg class="icon"><use href="#i-alert"/></svg></div>
+      <h2 id="confirmHeading" style="font-family:'Space Grotesk',sans-serif;font-size:20px">Delete transcript?</h2>
+      <p id="confirmMessage" style="margin-top:8px;color:var(--muted);font-size:12px;line-height:1.65">This action cannot be undone.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="confirmModal">Cancel</button>
+      <button class="btn btn-danger" id="confirmActionButton">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+const DB_KEY = "vaak_sqlite_database_v2";
+const SETTINGS_KEY = "vaak_studio_settings_v2";
+const languageNames = { mixed: "Hindi + English", "hi-IN": "Hindi", "en-IN": "English · India", "en-US": "English · US" };
+
+let db = null, dbReady = false, storageWarningShown = false;
+let finalTranscript = "", interimTranscript = "";
+let currentSessionId = null, sessionDirty = false;
+let isListening = false, isStarting = false, shouldListen = false;
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null, mediaStream = null, audioContext = null, analyser = null, audioDataArray = null;
+
+let simInterval = null, simIndex = 0;
+const simSentences = [
+  "Hello, this is a live transcription session.",
+  "नमस्ते, मैं वैक में रियल-टाइम बोल रहा हूँ।",
+  "We can mix Hindi and English seamlessly.",
+  "यह बहुत आसानी से काम करता है।",
+  "Your spoken words update in real-time as you speak."
+];
+
+let captureToken = 0, elapsedBefore = 0, startedAt = 0, currentDuration = 0, clockRunning = false, clockTimer = null;
+let confidenceTotal = 0, confidenceCount = 0;
+let favoritesOnly = false, confirmCallback = null, speaking = false;
+
+let settings = { provider: SpeechRecognition ? "browser" : "simulation", autoSave: true, language: "mixed" };
+try { const st = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null"); if (st && typeof st === "object") settings = { ...settings, ...st }; } catch (_) {}
+
+const icon = (n) => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const escapeHTML = (v = "") => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[c]);
+
+function countWords(t) { const c = String(t || "").trim(); return c ? c.split(/\s+/u).filter(Boolean).length : 0; }
+function joinText(a, b) { a = String(a || "").trim(); b = String(b || "").trim(); if (!a) return b; if (!b) return a; return a + " " + b; }
+function deriveTitle(t) { const w = String(t || "").trim().split(/\s+/u).filter(Boolean).slice(0, 8).join(" "); if (!w) return "Untitled transcript"; return w.length > 62 ? w.slice(0, 59).trim() + "…" : w; }
+function formatClock(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+function formatShort(sec) { const v = Math.max(0, Number(sec) || 0); if (v < 60) return `${Math.round(v)}s`; const m = Math.floor(v / 60); const r = Math.round(v % 60); return r ? `${m}m ${r}s` : `${m}m`; }
+function formatTotal(sec) { const v = Number(sec) || 0; if (v < 60) return `${Math.round(v)}s`; if (v < 3600) return `${Math.round(v / 60)}m`; const h = Math.floor(v / 3600); const m = Math.round((v % 3600) / 60); return m ? `${h}h ${m}m` : `${h}h`; }
+function formatDate(iso) {
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return "—";
+  const now = new Date();
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((t0 - d0) / 86400000);
+  const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(d);
+  if (diff === 0) return `Today, ${time}`;
+  if (diff === 1) return `Yesterday, ${time}`;
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined }).format(d);
+}
+
+function toast(message, type = "success", duration = 4000) {
+  const el = document.createElement("div");
+  el.className = "toast " + type;
+  el.innerHTML = icon(type === "error" ? "alert" : "check");
+  const t = document.createElement("span"); t.textContent = message;
+  el.appendChild(t); $("#toastStack").appendChild(el);
+  setTimeout(() => { el.classList.add("leaving"); setTimeout(() => el.remove(), 260); }, duration);
+}
+function showSaved(msg = "Saved to local database") {
+  $("#storageStatus").textContent = msg;
+  clearTimeout(showSaved.timer);
+  showSaved.timer = setTimeout(() => { if (dbReady) $("#storageStatus").textContent = "SQLite ready · local"; }, 2600);
+}
+
+function base64ToBytes(b64) { const b = atob(b64); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function bytesToBase64(bytes) { let bin = ""; const cs = 0x8000; for (let i = 0; i < bytes.length; i += cs) bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + cs, bytes.length))); return btoa(bin); }
+
+function queryAll(sql, params = []) { const st = db.prepare(sql); const rows = []; try { st.bind(params); while (st.step()) rows.push(st.getAsObject()); } finally { st.free(); } return rows; }
+function queryOne(sql, params = []) { return queryAll(sql, params)[0] || null; }
+
+function persistDatabase() {
+  if (!db) return false;
+  try {
+    localStorage.setItem(DB_KEY, bytesToBase64(db.export()));
+    $("#storageDot").className = "dot ready";
+    $("#storageStatus").textContent = "All changes saved locally";
+    return true;
+  } catch (e) {
+    $("#storageDot").className = "dot error";
+    $("#storageStatus").textContent = "In-memory only";
+    if (!storageWarningShown) { storageWarningShown = true; toast("Browser storage unavailable or full — export your SQLite backup.", "error", 6500); }
+    return false;
+  }
+}
+
+async function initDatabase() {
+  try {
+    if (typeof initSqlJs !== "function") throw new Error("SQL.js did not load");
+    const SQL = await initSqlJs({ locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${f}` });
+    const saved = localStorage.getItem(DB_KEY);
+    db = saved ? new SQL.Database(base64ToBytes(saved)) : new SQL.Database();
+    db.run(`CREATE TABLE IF NOT EXISTS transcripts (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, content TEXT NOT NULL, language TEXT NOT NULL DEFAULT 'mixed', duration INTEGER NOT NULL DEFAULT 0, word_count INTEGER NOT NULL DEFAULT 0, confidence REAL NOT NULL DEFAULT 0, is_favorite INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'microphone', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_created ON transcripts(created_at DESC);`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_fav ON transcripts(is_favorite);`);
+    if (!saved && Number(queryOne("SELECT COUNT(*) AS c FROM transcripts").c) === 0) seedExamples();
+    dbReady = true;
+    persistDatabase();
+    $("#micButton").disabled = false;
+    $("#heroMicBtn").disabled = false;
+    $("#storageDot").className = "dot ready";
+    $("#storageStatus").textContent = "SQLite ready · local";
+    refreshLibrary();
+  } catch (e) {
+    console.error(e);
+    $("#storageDot").className = "dot error";
+    $("#storageStatus").textContent = "Database unavailable";
+    $("#resultCount").textContent = "Database unavailable";
+    $("#historyList").innerHTML = `<div class="empty"><div class="empty-icon">${icon("database")}</div><h3>Could not open local database</h3><p>Check your connection so the SQL.js library can load.</p></div>`;
+    toast("SQLite engine failed to initialize. Transcripts stay temporary.", "error", 6000);
+  }
+}
+
+function seedExamples() {
+  const now = Date.now();
+  const items = [
+    { title: "Team sync — product launch", content: "Kal hum launch checklist review karenge, और फिर final assets export कर देंगे. Please make sure the onboarding flow is ready before Friday.", language: "mixed", duration: 84, fav: 1, created: new Date(now - 22 * 60000).toISOString() },
+    { title: "Weekend grocery reminder", content: "Please remind me to buy दूध, coffee beans और थोड़े फल. Saturday morning पर farmer's market भी चल सकते हैं.", language: "mixed", duration: 29, fav: 0, created: new Date(now - 26 * 3600000).toISOString() },
+    { title: "A quieter Saturday morning", content: "Saturday morning should start with a long walk, a quiet cup of chai, and no notifications for at least an hour.", language: "en-IN", duration: 41, fav: 0, created: new Date(now - 3 * 86400000).toISOString() }
+  ];
+  for (const it of items) {
+    db.run(`INSERT INTO transcripts (title, content, language, duration, word_count, confidence, is_favorite, source, created_at, updated_at) VALUES (?,?,?,?,?,?,?,'sample',?,?)`,
+      [it.title, it.content, it.language, it.duration, countWords(it.content), 0.9, it.fav, it.created, it.created]);
+  }
+}
+
+function refreshLibrary() { if (!dbReady) return; renderStats(); renderHistory(); }
+
+function renderStats() {
+  const s = queryOne(`SELECT COUNT(*) AS t, COALESCE(SUM(word_count),0) AS w, COALESCE(SUM(duration),0) AS d, COALESCE(SUM(is_favorite),0) AS f FROM transcripts`);
+  $("#statTranscripts").textContent = Number(s.t).toLocaleString("en-IN");
+  $("#statWords").textContent = Number(s.w).toLocaleString("en-IN");
+  $("#statTime").textContent = formatTotal(s.d);
+  $("#statFavorites").textContent = Number(s.f).toLocaleString("en-IN");
+  $("#libraryCount").textContent = `${s.t} total`;
+}
+
+function getFiltered() {
+  const clauses = ["1=1"], params = [];
+  const q = $("#historySearch").value.trim();
+  const lang = $("#languageFilter").value;
+  if (q) { clauses.push("(title LIKE ? OR content LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+  if (lang !== "all") { clauses.push("language = ?"); params.push(lang); }
+  if (favoritesOnly) clauses.push("is_favorite = 1");
+  const sorts = { newest: "created_at DESC, id DESC", oldest: "created_at ASC, id ASC", longest: "word_count DESC, created_at DESC", title: "title COLLATE NOCASE ASC" };
+  return queryAll(`SELECT * FROM transcripts WHERE ${clauses.join(" AND ")} ORDER BY ${sorts[$("#sortFilter").value] || sorts.newest}`, params);
+}
+
+function langClass(l) { return l === "hi-IN" ? "hi" : (l.startsWith("en") ? "en" : ""); }
+
+function renderHistory() {
+  const rows = getFiltered();
+  const list = $("#historyList");
+  $("#resultCount").textContent = `Showing ${rows.length} transcript${rows.length === 1 ? "" : "s"}`;
+  $("#favoriteFilter").classList.toggle("active", favoritesOnly);
+  $("#favoriteFilter").setAttribute("aria-pressed", String(favoritesOnly));
+  if (!rows.length) {
+    const filtered = favoritesOnly || $("#historySearch").value.trim() || $("#languageFilter").value !== "all";
+    list.innerHTML = `<div class="empty"><div class="empty-icon">${icon(filtered ? "search" : "mic")}</div><h3>${filtered ? "No matching transcripts" : "Your library is empty"}</h3><p>${filtered ? "Try a different search or clear the active filters." : "Start a live microphone session or create a transcript manually."}</p><button class="btn btn-ghost btn-sm" data-action="${filtered ? "clear-filters" : "new-manual"}">${icon(filtered ? "x" : "plus")}${filtered ? "Clear filters" : "Create transcript"}</button></div>`;
+    return;
+  }
+  list.innerHTML = rows.map(r => `
+    <article class="row" data-id="${r.id}">
+      <div>
+        <div class="row-title"><button data-action="edit" data-id="${r.id}" title="View and edit"><span>${escapeHTML(r.title)}</span></button>${r.source === "sample" ? '<span class="tag-sample">Sample</span>' : ""}</div>
+        <div class="row-snippet">${escapeHTML(r.content)}</div>
+      </div>
+      <div><span class="lang-tag ${langClass(r.language)}">${escapeHTML(languageNames[r.language] || r.language)}</span></div>
+      <div class="cell-date">${escapeHTML(formatDate(r.created_at))}</div>
+      <div class="cell-dur">${formatShort(r.duration)}</div>
+      <div class="row-actions">
+        <button class="icon-btn ${r.is_favorite ? "fav" : ""}" data-action="favorite" data-id="${r.id}" title="${r.is_favorite ? "Remove favorite" : "Add favorite"}" aria-label="Toggle favorite">${icon("star")}</button>
+        <button class="icon-btn" data-action="speak" data-id="${r.id}" title="Read aloud" aria-label="Read aloud">${icon("play")}</button>
+        <button class="icon-btn" data-action="copy" data-id="${r.id}" title="Copy text" aria-label="Copy transcript">${icon("copy")}</button>
+        <button class="icon-btn" data-action="edit" data-id="${r.id}" title="Edit" aria-label="Edit transcript">${icon("edit")}</button>
+        <button class="icon-btn del" data-action="delete" data-id="${r.id}" title="Delete" aria-label="Delete transcript">${icon("trash")}</button>
+      </div>
+    </article>`).join("");
+}
+
+function insertTranscript({ title, content, language, duration = 0, source = "microphone", confidence = 0 }) {
+  const now = new Date().toISOString();
+  const c = String(content || "").trim();
+  const t = String(title || "").trim() || deriveTitle(c);
+  db.run(`INSERT INTO transcripts (title, content, language, duration, word_count, confidence, is_favorite, source, created_at, updated_at) VALUES (?,?,?,?,?,?,0,?,?,?)`,
+    [t, c, language, Math.round(duration), countWords(c), confidence, source, now, now]);
+  const id = Number(queryOne("SELECT last_insert_rowid() AS id").id);
+  persistDatabase(); refreshLibrary(); showSaved();
+  return id;
+}
+
+function updateTranscript(id, { title, content, language, duration, confidence }) {
+  const ex = queryOne("SELECT * FROM transcripts WHERE id = ?", [id]);
+  if (!ex) return null;
+  const c = String(content ?? ex.content).trim();
+  const t = String(title ?? ex.title).trim() || deriveTitle(c);
+  db.run(`UPDATE transcripts SET title=?, content=?, language=?, duration=?, word_count=?, confidence=?, updated_at=? WHERE id=?`,
+    [t, c, language || ex.language, Math.max(0, Math.round(duration ?? ex.duration)), countWords(c), confidence ?? ex.confidence, new Date().toISOString(), id]);
+  persistDatabase(); refreshLibrary(); showSaved();
+  return id;
+}
+
+function deleteTranscript(id) {
+  db.run("DELETE FROM transcripts WHERE id = ?", [id]);
+  if (Number(currentSessionId) === Number(id)) { currentSessionId = null; sessionDirty = Boolean(finalTranscript.trim()); updateCaptureUI(); }
+  persistDatabase(); refreshLibrary(); showSaved("Transcript deleted");
+}
+
+function syncSettingsUI() {
+  $("#sessionAutoSave").checked = Boolean(settings.autoSave);
+  $("#settingsAutoSave").checked = Boolean(settings.autoSave);
+  $("#sessionLanguage").value = settings.language || "mixed";
+  $$("input[name='provider']").forEach(i => { i.checked = i.value === settings.provider; });
+  updateEngineLabel();
+}
+function persistSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {} }
+function updateEngineLabel() {
+  $("#engineLabel").textContent = settings.provider === "simulation" ? "Simulated demo mode" : (SpeechRecognition ? "Web Speech API · Microphone" : "Simulation (browser unsupported)");
+}
+
+function updateMetrics() {
+  const visible = joinText(finalTranscript, interimTranscript);
+  const words = countWords(visible);
+  const dev = (visible.match(/[\u0900-\u097F]/g) || []).length;
+  const lat = (visible.match(/[A-Za-z]/g) || []).length;
+  const total = dev + lat;
+  const hp = total ? Math.round(dev / total * 100) : 0;
+  const ep = total ? 100 - hp : 0;
+  $("#captureWords").textContent = words.toLocaleString("en-IN");
+  $("#sessionWordMetric").textContent = words.toLocaleString("en-IN");
+  $("#hindiBar").style.width = hp + "%";
+  $("#englishBar").style.width = ep + "%";
+  $("#mixLabel").textContent = total ? `Hindi ${hp}% · English ${ep}%` : "Waiting for speech";
+  const avg = confidenceCount ? confidenceTotal / confidenceCount : 0;
+  $("#captureConfidence").textContent = avg ? Math.round(avg * 100) + "%" : "—";
+  $("#speakLiveButton").disabled = !visible.trim();
+}
+function updateTimeUI() {
+  $("#captureTimer").textContent = formatClock(currentDuration);
+  $("#sessionTimeMetric").textContent = formatClock(currentDuration).replace(/^0/, "");
+}
+function updateCaptureUI() {
+  const active = isListening || isStarting;
+  $("#captureCard").classList.toggle("recording", active);
+  $("#micButton").disabled = isStarting || !dbReady;
+  $("#micButton").setAttribute("aria-label", active ? "Stop recording" : "Start recording");
+  $("#micIconUse").setAttribute("href", active ? "#i-stop" : "#i-mic");
+  $("#micHint").textContent = isStarting ? "CONNECTING MIC…" : isListening ? "TAP TO FINISH" : "TAP TO SPEAK";
+  $("#liveStatus").textContent = isStarting ? "Opening microphone…" : isListening ? "Listening · transcribing live" : (finalTranscript.trim() ? "Paused · ready to continue" : "Ready to transcribe");
+  $("#waveState").textContent = isListening ? "LIVE INPUT" : isStarting ? "OPENING" : "IDLE";
+  $("#heroMicBtn").innerHTML = `${icon(active ? "stop" : "mic")}${active ? "Stop recording" : "Start speaking"}`;
+  $("#clearSessionButton").disabled = active || (!finalTranscript.trim() && !interimTranscript.trim() && !currentDuration);
+  $("#saveSessionButton").disabled = active || !finalTranscript.trim() || !sessionDirty;
+  $("#saveSessionLabel").textContent = currentSessionId && !sessionDirty ? "Saved" : "Save";
+  $("#sessionLanguage").disabled = active;
+  updateMetrics(); updateTimeUI();
+}
+function renderLiveTranscript() {
+  const area = $("#liveTranscript");
+  if (area.value !== finalTranscript) { area.value = finalTranscript; area.scrollTop = area.scrollHeight; }
+  $("#interimText").textContent = interimTranscript;
+  $("#interimText").classList.toggle("active", Boolean(interimTranscript));
+  updateCaptureUI();
+}
+
+function startClock() { if (clockRunning) return; startedAt = Date.now(); clockRunning = true; clockTimer = setInterval(() => { currentDuration = elapsedBefore + (Date.now() - startedAt); updateTimeUI(); }, 250); }
+function stopClock() { if (!clockRunning) return; elapsedBefore += Date.now() - startedAt; currentDuration = elapsedBefore; clockRunning = false; clearInterval(clockTimer); clockTimer = null; updateTimeUI(); }
+
+async function setupAudioAnalyzer() {
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioContext.createMediaStreamSource(mediaStream);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 128;
+    src.connect(analyser);
+    audioDataArray = new Uint8Array(analyser.frequencyBinCount);
+  } catch (e) { console.warn("Audio visualizer unavailable:", e); }
+}
+function stopAudioAnalyzer() {
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+  if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {});
+  audioContext = null; analyser = null; audioDataArray = null;
+}
+
+function startSpeechRecognition() {
+  if (!SpeechRecognition) { toast("SpeechRecognition not supported — switching to simulation.", "error"); startSimulation(); return; }
+  try {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    const map = { mixed: "hi-IN", "hi-IN": "hi-IN", "en-IN": "en-IN", "en-US": "en-US" };
+    recognition.lang = map[$("#sessionLanguage").value] || "hi-IN";
+    recognition.onstart = () => { isStarting = false; isListening = true; shouldListen = true; startClock(); setupAudioAnalyzer(); updateCaptureUI(); toast(`Listening via microphone (${languageNames[$("#sessionLanguage").value] || "speech"})`); };
+    recognition.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const seg = res[0].transcript;
+        if (res.isFinal) {
+          finalTranscript = joinText(finalTranscript, seg); sessionDirty = true;
+          if (res[0].confidence) { confidenceTotal += res[0].confidence; confidenceCount++; }
+        } else interim += seg;
+      }
+      interimTranscript = interim;
+      renderLiveTranscript();
+    };
+    recognition.onerror = (ev) => {
+      console.warn("Speech error:", ev.error);
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("Microphone denied. Grant permission in browser settings.", "error", 6000); stopSession(); }
+      else if (ev.error === "audio-capture") { toast("No microphone detected.", "error"); stopSession(); }
+    };
+    recognition.onend = () => {
+      if (shouldListen && isListening) { try { recognition.start(); } catch (_) {} }
+      else {
+        isListening = false; isStarting = false; stopClock(); stopAudioAnalyzer();
+        if (interimTranscript.trim()) { finalTranscript = joinText(finalTranscript, interimTranscript); sessionDirty = true; interimTranscript = ""; }
+        renderLiveTranscript();
+        if (settings.autoSave && finalTranscript.trim() && sessionDirty) saveLiveSession(false);
+      }
+    };
+    recognition.start();
+  } catch (e) {
+    console.error(e);
+    toast("Microphone or Speech API failed. Try Chrome/Edge over HTTPS.", "error");
+    isStarting = false; isListening = false; updateCaptureUI();
+  }
+}
+function stopSpeechRecognition() {
+  shouldListen = false; isListening = false; isStarting = false;
+  if (recognition) { try { recognition.stop(); } catch (_) {} recognition = null; }
+  stopClock(); stopAudioAnalyzer();
+  if (interimTranscript.trim()) { finalTranscript = joinText(finalTranscript, interimTranscript); sessionDirty = true; interimTranscript = ""; }
+  renderLiveTranscript();
+  if (settings.autoSave && finalTranscript.trim() && sessionDirty) saveLiveSession(false);
+}
+
+function startSimulation() {
+  if (simInterval) clearInterval(simInterval);
+  isListening = true; isStarting = false; shouldListen = true; startClock(); updateCaptureUI();
+  simIndex = 0; interimTranscript = "";
+  simInterval = setInterval(() => {
+    if (!isListening) return;
+    const sentence = simSentences[simIndex % simSentences.length];
+    const words = sentence.split(" ");
+    let wi = 0;
+    const wInt = setInterval(() => {
+      if (!isListening || wi >= words.length) {
+        clearInterval(wInt);
+        finalTranscript = joinText(finalTranscript, sentence); interimTranscript = ""; sessionDirty = true;
+        confidenceTotal += 0.94; confidenceCount++;
+        renderLiveTranscript(); simIndex++;
+        return;
+      }
+      interimTranscript = words.slice(0, wi + 1).join(" ");
+      renderLiveTranscript(); wi++;
+    }, 180);
+  }, 2500);
+}
+function stopSimulation() {
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  shouldListen = false; isListening = false; isStarting = false; stopClock();
+  if (interimTranscript.trim()) { finalTranscript = joinText(finalTranscript, interimTranscript); sessionDirty = true; }
+  interimTranscript = "";
+  renderLiveTranscript();
+  if (settings.autoSave && finalTranscript.trim() && sessionDirty) saveLiveSession(false);
+}
+
+function startSession() {
+  if (isListening || isStarting || !dbReady) return;
+  const token = ++captureToken;
+  isStarting = true; shouldListen = true; updateCaptureUI();
+  if (settings.provider === "simulation") setTimeout(() => { if (token !== captureToken) return; startSimulation(); }, 200);
+  else startSpeechRecognition();
+}
+function stopSession() {
+  if (!isListening && !isStarting) return;
+  if (settings.provider === "simulation") stopSimulation(); else stopSpeechRecognition();
+}
+
+function saveLiveSession(manual = true) {
+  if (!dbReady || !finalTranscript.trim()) { if (manual) toast("No transcript text to save yet.", "error"); return; }
+  const title = $("#sessionTitle").value.trim() || deriveTitle(finalTranscript);
+  const conf = confidenceCount ? confidenceTotal / confidenceCount : 0.9;
+  const payload = { title, content: finalTranscript, language: $("#sessionLanguage").value, duration: currentDuration / 1000, confidence: conf };
+  if (currentSessionId) updateTranscript(currentSessionId, payload);
+  else currentSessionId = insertTranscript({ ...payload, source: "microphone" });
+  $("#sessionTitle").value = title;
+  sessionDirty = false; updateCaptureUI();
+  if (manual) toast(currentSessionId ? "Transcript updated in library." : "Transcript saved.");
+}
+
+function resetLiveSession() {
+  ++captureToken; shouldListen = false; isListening = false; isStarting = false;
+  if (recognition) { try { recognition.stop(); } catch (_) {} recognition = null; }
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  stopClock(); stopAudioAnalyzer();
+  finalTranscript = ""; interimTranscript = ""; currentSessionId = null; sessionDirty = false;
+  elapsedBefore = 0; currentDuration = 0; confidenceTotal = 0; confidenceCount = 0;
+  $("#sessionTitle").value = "";
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  speaking = false; updateSpeakButton(false);
+  renderLiveTranscript();
+}
+
+function requestNewSession() {
+  if (isListening || isStarting) { toast("Stop the current recording first.", "error"); return; }
+  if (interimTranscript.trim()) { finalTranscript = joinText(finalTranscript, interimTranscript); interimTranscript = ""; sessionDirty = true; }
+  if (finalTranscript.trim() && sessionDirty) saveLiveSession(false);
+  resetLiveSession();
+  $("#studio").scrollIntoView({ behavior: "smooth" });
+  setTimeout(() => $("#micButton").focus(), 400);
+}
+
+function updateSpeakButton(active) { $("#speakLiveLabel").textContent = active ? "Stop reading" : "Read transcript"; }
+
+function speakText(text, language = "mixed") {
+  if (!("speechSynthesis" in window)) { toast("Text-to-speech not supported in this browser.", "error"); return; }
+  if (!String(text).trim()) return;
+  if (speechSynthesis.speaking || speaking) { speechSynthesis.cancel(); speaking = false; updateSpeakButton(false); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  const hasHindi = /[\u0900-\u097F]/.test(text);
+  u.lang = language === "mixed" ? (hasHindi ? "hi-IN" : "en-IN") : language;
+  const voices = speechSynthesis.getVoices();
+  const exact = voices.find(v => v.lang.toLowerCase() === u.lang.toLowerCase());
+  const fam = voices.find(v => v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
+  if (exact || fam) u.voice = exact || fam;
+  u.rate = 0.96;
+  u.onstart = () => { speaking = true; updateSpeakButton(true); };
+  u.onend = u.onerror = () => { speaking = false; updateSpeakButton(false); };
+  speechSynthesis.speak(u);
+}
+
+function openEditor(id = null) {
+  if (!dbReady) return;
+  const row = id ? queryOne("SELECT * FROM transcripts WHERE id = ?", [id]) : null;
+  $("#editorId").value = row?.id || "";
+  $("#editorHeading").textContent = row ? "Edit transcript" : "New transcript";
+  $("#editorSubtitle").textContent = row ? `Created ${formatDate(row.created_at)} · edits update the SQLite record.` : "Write or paste a transcript into your local library.";
+  $("#editorTitle").value = row?.title || "";
+  $("#editorContent").value = row?.content || "";
+  $("#editorLanguage").value = row?.language || $("#sessionLanguage").value;
+  $("#editorDuration").value = row?.duration || 0;
+  $("#editorWordHint").textContent = `${countWords(row?.content || "")} words`;
+  openModal("editorModal");
+  setTimeout(() => (row ? $("#editorTitle") : $("#editorContent")).focus(), 80);
+}
+
+function openModal(id) { $("#" + id).hidden = false; document.body.style.overflow = "hidden"; }
+function closeModal(id) { $("#" + id).hidden = true; if ($$(".modal:not([hidden])").length === 0) document.body.style.overflow = ""; if (id === "confirmModal") confirmCallback = null; }
+function askConfirm({ title, message, actionLabel = "Delete", callback }) {
+  $("#confirmHeading").textContent = title;
+  $("#confirmMessage").textContent = message;
+  $("#confirmActionButton").textContent = actionLabel;
+  confirmCallback = callback;
+  openModal("confirmModal");
+  setTimeout(() => $("#confirmActionButton").focus(), 70);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) {
+    const a = document.createElement("textarea"); a.value = text; a.style.position = "fixed"; a.style.opacity = "0";
+    document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove();
+  }
+  toast("Transcript copied to clipboard.");
+}
+function downloadBlob(content, filename, type) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportCSV() {
+  if (!dbReady) return;
+  const rows = queryAll("SELECT * FROM transcripts ORDER BY created_at DESC");
+  const cols = ["id", "title", "content", "language", "duration", "word_count", "is_favorite", "source", "created_at", "updated_at"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "\uFEFF" + [cols.join(","), ...rows.map(r => cols.map(c => q(r[c])).join(","))].join("\r\n");
+  downloadBlob(csv, `vaak-transcripts-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv;charset=utf-8");
+  toast(`${rows.length} transcripts exported as CSV.`);
+}
+function exportSQLite() {
+  if (!dbReady) return;
+  downloadBlob(new Blob([db.export()], { type: "application/vnd.sqlite3" }), `vaak-workspace-${new Date().toISOString().slice(0, 10)}.sqlite`);
+  toast("SQLite database exported.");
+}
+
+function drawWave(time = 0) {
+  const canvas = $("#waveCanvas");
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  const center = rect.height * 0.58;
+  const grad = ctx.createLinearGradient(0, 0, rect.width, 0);
+  grad.addColorStop(0, "#8b5cf6"); grad.addColorStop(0.5, "#6366f1"); grad.addColorStop(1, "#22d3ee");
+  ctx.strokeStyle = isListening ? grad : "#2c3757";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const pts = Math.max(80, Math.floor(rect.width / 3));
+  if (isListening && analyser && audioDataArray) {
+    analyser.getByteFrequencyData(audioDataArray);
+    for (let i = 0; i <= pts; i++) {
+      const x = (i / pts) * rect.width;
+      const val = (audioDataArray[Math.floor((i / pts) * audioDataArray.length)] || 0) / 255;
+      const y = center + Math.sin(time / 120 + i * 0.15) * val * 26;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+  } else {
+    for (let i = 0; i <= pts; i++) {
+      const x = (i / pts) * rect.width;
+      let y = center;
+      if (isListening) { const t = time / 180 + i * 0.11; y = center + Math.sin(t) * 10 + Math.sin(t * 1.7) * 4; }
+      else y = center + Math.sin(i * 0.08) * 2;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+  }
+  ctx.stroke();
+  requestAnimationFrame(drawWave);
+}
+
+function attachEvents() {
+  // Nav
+  $$(".nav-link[data-nav]").forEach(link => {
+    link.addEventListener("click", (e) => {
+      $$(".nav-link").forEach(l => l.classList.remove("active"));
+      link.classList.add("active");
+      if (link.dataset.nav === "favorites") { favoritesOnly = true; renderHistory(); }
+      if (link.dataset.nav === "library" || link.dataset.nav === "favorites") { e.preventDefault(); $("#library").scrollIntoView({ behavior: "smooth" }); }
+    });
+  });
+
+  $("#micButton").addEventListener("click", () => { if (isListening) stopSession(); else startSession(); });
+  $("#heroMicBtn").addEventListener("click", () => { $("#studio").scrollIntoView({ behavior: "smooth" }); if (isListening) stopSession(); else startSession(); });
+  $("#clearSessionButton").addEventListener("click", resetLiveSession);
+  $("#saveSessionButton").addEventListener("click", () => saveLiveSession(true));
+  $("#newSessionTop").addEventListener("click", requestNewSession);
+  $("#speakLiveButton").addEventListener("click", () => speakText(joinText(finalTranscript, interimTranscript), $("#sessionLanguage").value));
+  $("#newManualButton").addEventListener("click", () => openEditor());
+  $("#exportButton").addEventListener("click", exportCSV);
+  $("#exportCsvButton").addEventListener("click", exportCSV);
+  $("#exportSqliteButton").addEventListener("click", exportSQLite);
+  $("#settingsButton").addEventListener("click", () => { syncSettingsUI(); openModal("settingsModal"); });
+  $("#favoriteFilter").addEventListener("click", () => { favoritesOnly = !favoritesOnly; renderHistory(); });
+
+  ["historySearch", "languageFilter", "sortFilter"].forEach(id => {
+    $("#" + id).addEventListener("input", renderHistory);
+    $("#" + id).addEventListener("change", renderHistory);
+  });
+
+  $("#liveTranscript").addEventListener("input", e => { finalTranscript = e.target.value; sessionDirty = true; updateMetrics(); });
+  $("#sessionLanguage").addEventListener("change", () => { settings.language = $("#sessionLanguage").value; persistSettings(); });
+  $("#sessionAutoSave").addEventListener("change", e => { settings.autoSave = e.target.checked; persistSettings(); $("#settingsAutoSave").checked = e.target.checked; });
+
+  $("#historyList").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === "clear-filters") { $("#historySearch").value = ""; $("#languageFilter").value = "all"; favoritesOnly = false; renderHistory(); return; }
+    if (action === "new-manual") { openEditor(); return; }
+    const id = Number(btn.dataset.id);
+    if (action === "edit") openEditor(id);
+    else if (action === "favorite") {
+      const row = queryOne("SELECT is_favorite FROM transcripts WHERE id = ?", [id]);
+      db.run("UPDATE transcripts SET is_favorite = ? WHERE id = ?", [row.is_favorite ? 0 : 1, id]);
+      persistDatabase(); refreshLibrary();
+    }
+    else if (action === "speak") {
+      const row = queryOne("SELECT content, language FROM transcripts WHERE id = ?", [id]);
+      if (row) speakText(row.content, row.language);
+    }
+    else if (action === "copy") {
+      const row = queryOne("SELECT content FROM transcripts WHERE id = ?", [id]);
+      if (row) copyText(row.content);
+    }
+    else if (action === "delete") {
+      const row = queryOne("SELECT title FROM transcripts WHERE id = ?", [id]);
+      askConfirm({
+        title: "Delete transcript?",
+        message: `"${row?.title || "This transcript"}" will be permanently removed from your local database. This cannot be undone.`,
+        actionLabel: "Delete",
+        callback: () => { deleteTranscript(id); toast("Transcript deleted."); }
+      });
+    }
+  });
+
+  $("#editorContent").addEventListener("input", e => { $("#editorWordHint").textContent = `${countWords(e.target.value)} words`; });
+  $("#editorForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const id = $("#editorId").value ? Number($("#editorId").value) : null;
+    const payload = {
+      title: $("#editorTitle").value,
+      content: $("#editorContent").value,
+      language: $("#editorLanguage").value,
+      duration: Number($("#editorDuration").value) || 0
+    };
+    if (id) { updateTranscript(id, payload); toast("Transcript updated."); }
+    else { insertTranscript({ ...payload, source: "manual" }); toast("Transcript saved to library."); }
+    closeModal("editorModal");
+  });
+
+  $("#settingsForm").addEventListener("submit", e => {
+    e.preventDefault();
+    settings.provider = ($("input[name='provider']:checked") || {}).value || "browser";
+    settings.autoSave = $("#settingsAutoSave").checked;
+    persistSettings(); syncSettingsUI();
+    closeModal("settingsModal");
+    toast("Settings saved.");
+  });
+
+  $("#confirmActionButton").addEventListener("click", () => { if (confirmCallback) confirmCallback(); closeModal("confirmModal"); });
+
+  $$(".modal").forEach(m => {
+    m.addEventListener("click", e => { if (e.target === m) closeModal(m.id); });
+    $$("[data-close]", m).forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { $$(".modal:not([hidden])").forEach(m => closeModal(m.id)); }
+    if (e.ctrlKey && e.shiftKey && (e.key === "M" || e.key === "m")) {
+      e.preventDefault();
+      if (isListening) stopSession(); else startSession();
+    }
+  });
+
+  // Keyboard shortcut chip removed in this design; also stop audio when tab hidden
+  document.addEventListener("visibilitychange", () => { if (document.hidden && isListening && settings.provider === "browser") stopSession(); });
+}
+
+syncSettingsUI();
+attachEvents();
+renderLiveTranscript();
+requestAnimationFrame(drawWave);
+initDatabase();
+})();
+</script>
+</body>
+</html>
